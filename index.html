@@ -92,6 +92,14 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .howto{font-size:14px;color:var(--muted)}
 .howto ul{padding-left:18px;margin:6px 0}
 .load{font-size:14px;color:var(--soft)}
+.drop{margin:16px 0 0;border:0;padding:0;border-radius:12px;background:var(--line)}
+.drop summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;min-height:44px;font-size:15px;font-weight:600}
+.drop summary::-webkit-details-marker{display:none}
+.drop summary span{margin-left:auto;color:var(--muted);font-weight:500}
+.drop summary::after{content:'';width:9px;height:9px;border-right:2.5px solid currentColor;border-bottom:2.5px solid currentColor;transform:rotate(45deg) translateY(-3px);transition:transform .2s;flex:none}
+.drop[open] summary::after{transform:rotate(-135deg) translateY(-1px)}
+.drop .list{padding:0 12px 12px}
+.drop .chip.miss{background:var(--panel)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 .view[hidden]{display:none!important}
@@ -116,7 +124,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .note{font-size:14px;color:var(--soft);margin:0}
 .card .note{color:var(--muted)}
 .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
-.card .btn.ghost{color:var(--pink);box-shadow:inset 0 0 0 2px var(--line)}
+.card .btn.ghost,.side .btn.ghost{color:var(--pink);box-shadow:inset 0 0 0 2px var(--line)}
 .lobby{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,32px);align-items:start}
 @media(max-width:820px){.lobby{grid-template-columns:minmax(0,1fr)}}
 .qr{background:#fff;border-radius:18px;padding:14px;width:min(100%,300px);aspect-ratio:1;margin:6px 0 12px}
@@ -344,7 +352,7 @@ function renderPanel(newW){const P_=$('panel');const myWords=sortW([...S.found.k
   <p class="sub">Possible on this board: ${total} points. You found ${total?Math.round(S.score/total*100):0}% of them.</p>
   <div class="btns" style="margin:0 0 6px"><button class="btn" data-act="again">Play again</button><button class="btn ghost" data-act="menu">Menu</button></div>
   <h3>You found <span>${myWords.length}</span></h3><div class="list">${myWords.length?chips(myWords):'<p class="empty">No words this time.</p>'}</div>
-  <h3>You missed <span>${m.length}</span></h3><div class="list">${chips(m,'miss')}</div>`;
+  <details class="drop"><summary>You missed <span>${m.length} words</span></summary><div class="list">${chips(m,'miss')}</div></details>`;
   if(S.score>best)store.set(key,S.score)}
 $('panel').addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(a)return act(a.dataset.act);
   const c=e.target.closest('.chip');if(!c||S.state==='play')return;const w=c.dataset.w,p=S.all.get(w)||findPath(w);if(!p)return;
@@ -464,7 +472,7 @@ function renderPassResults(){const me=P.res[P.i],last=P.i>=P.names.length-1;
   $('panel').innerHTML=`<h2>${winTitle(ranked)}</h2><p class="sub">${P.unique?'Words more than one player found are crossed out and score nothing. ':''}Tap a word to see it on the board.</p>${standings(ranked,null)}
    <div class="btns" style="margin:8px 0"><button class="btn" data-act="pagain">Play again</button><button class="btn ghost" data-act="menu">Menu</button></div>
    ${entries.map(e=>`<h3>${esc(e.name)} <span>${e.score} pts</span></h3><div class="list">${e.valid.length?chips(sortW(e.valid),'',e.dup,who,e.name):'<p class="empty">No words.</p>'}</div>`).join('')}
-   <h3>Nobody found <span>${missed.length}</span></h3><div class="list">${chips(missed,'miss')}</div>`}
+   <details class="drop"><summary>Nobody found <span>${missed.length} words</span></summary><div class="list">${chips(missed,'miss')}</div></details>`}
 
 /* group play over the live room */
 const BROKERS=window.TESSERA_BROKERS||['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'];
@@ -565,7 +573,7 @@ function renderGroupResults(){const es=groupEntries(),{ranked,who}=tally(es,G.un
   <p class="sub">${G.unique?'Words more than one player found are crossed out and score nothing. ':''}Tap a word to see it on the board.</p>${standings(ranked,G.me)}
   <div class="btns" style="margin:8px 0">${host?'<button class="btn" data-act="next">Next round</button><button class="btn ghost" data-act="lobby">Back to lobby</button>':'<p class="note" style="color:var(--muted)">The host starts the next round.</p>'}</div>
   <h3>Your words <span>${me.score} pts</span></h3><div class="list">${me.valid.length?chips(sortW(me.valid.slice()),'',me.dup,who,me.name):'<p class="empty">No words this time.</p>'}</div>
-  <h3>You missed <span>${missed.length}</span></h3><div class="list">${chips(missed,'miss',null,who,null)}</div>`}
+  <details class="drop"><summary>You missed <span>${missed.length} words</span></summary><div class="list">${chips(missed,'miss',null,who,null)}</div></details>`}
 
 /* start */
 applyMode(S.mode);modeCards($('menuModes'));show('vMenu');groupAvail();setButtons();
