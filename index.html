@@ -99,7 +99,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .drop summary::after{content:'';width:9px;height:9px;border-right:2.5px solid currentColor;border-bottom:2.5px solid currentColor;transform:rotate(45deg) translateY(-3px);transition:transform .2s;flex:none}
 .drop[open] summary::after{transform:rotate(-135deg) translateY(-1px)}
 .drop .list{padding:0 12px 12px}
-.drop .chip.miss{background:var(--panel)}
+.drop .chip{background:var(--panel)}.drop .chip.on{background:var(--cob)}
 .prof{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;align-items:center}
 .badge{grid-row:span 3;width:76px;height:76px;border-radius:18px;display:grid;place-items:center;background:var(--cob);color:#fff;box-shadow:inset 0 -5px 0 rgba(0,0,0,.25),0 4px 0 rgba(0,0,0,.2);text-align:center;line-height:1}
 .badge small{display:block;font-size:11px;font-weight:600;opacity:.8}.badge b{font-size:30px;font-weight:800}
@@ -625,6 +625,7 @@ function renderGroupResults(){const es=groupEntries(),{ranked,who}=tally(es,G.un
   <p class="sub">${G.unique?'Words more than one player found are crossed out and score nothing. ':''}Tap a word to see it on the board.</p>${standings(ranked,G.me)}${xpBlock()}
   <div class="btns" style="margin:8px 0">${host?'<button class="btn" data-act="next">Next round</button><button class="btn ghost" data-act="lobby">Back to lobby</button>':'<p class="note" style="color:var(--muted)">The host starts the next round.</p>'}</div>
   <h3>Your words <span>${me.score} pts</span></h3><div class="list">${me.valid.length?chips(sortW(me.valid.slice()),'',me.dup,who,me.name):'<p class="empty">No words this time.</p>'}</div>
+  ${es.filter(e=>e.key!==G.me).length?'<h3>Everyone’s words <span>tap a name</span></h3>':''}${ranked.filter(e=>e.key!==G.me).map(e=>`<details class="drop" style="margin-top:8px"><summary>${esc(e.name)}${e.waiting?' (still playing)':''} <span>${e.valid.length} ${e.valid.length===1?'word':'words'} · ${e.score} pts</span></summary><div class="list">${e.valid.length?chips(sortW(e.valid.slice()),'',e.dup,who,e.name):'<p class="empty">No words yet.</p>'}</div></details>`).join('')}
   <details class="drop"><summary>You missed <span>${missed.length} words</span></summary><div class="list">${chips(missed,'miss',null,who,null)}</div></details>`}
 
 /* start */
