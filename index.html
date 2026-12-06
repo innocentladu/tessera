@@ -154,6 +154,8 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .players li span{color:var(--muted);font-weight:500;font-size:14px;white-space:nowrap}
 .players li.me{box-shadow:inset 0 0 0 2px var(--cob)}
 .chip.dup{text-decoration:line-through;opacity:.6}
+.chip.uniq,.drop .chip.uniq{background:var(--sun);color:#1c1600;box-shadow:0 2px 0 #b78600}.chip.uniq b{color:#5a4500}
+.legend{display:inline-flex;align-items:center;gap:6px}.legend i{display:inline-block;width:12px;height:12px;border-radius:4px;background:var(--sun)}
 .toggle{display:flex;align-items:center;gap:10px;font-size:15px;margin:10px 0;cursor:pointer}
 .toggle input{width:22px;height:22px;accent-color:var(--cob)}
 .cd{font-size:clamp(64px,14vw,120px);font-weight:800;line-height:1;color:var(--sun)}
@@ -259,7 +261,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 <li>On a keyboard, just type the word and press Enter.</li>
 <li>Each tile can be used once per word. The mode sets the shortest word allowed.</li>
 <li>Points: 3 letters 1, 4 letters 2, 5 letters 4, 6 letters 6, 7 letters 9, 8 letters 12, plus 3 per extra letter. The Qu tile counts as two letters.</li>
-<li>In group games with crossing out on, a word more than one player found scores nothing.</li>
+<li>In group games with crossing out on, a word more than one player found scores nothing. With 3 or more players, a word only one player found earns a +2 bonus.</li>
 </ul>
 </details>
 </aside>
@@ -345,14 +347,15 @@ function beep(f,d,type,vol){if(!snd())return;try{ac=ac||new (window.AudioContext
 
 /* scoring across players */
 function sortW(a){return a.sort((x,y)=>y.length-x.length||(x<y?-1:1))}
+const UB=2;
 function tally(entries,unique){const cnt=new Map(),who=new Map();
   for(const e of entries){e.valid=[...new Set(e.words)].filter(w=>S.all.has(w));for(const w of e.valid){cnt.set(w,(cnt.get(w)||0)+1);if(!who.has(w))who.set(w,[]);who.get(w).push(e.name)}}
-  for(const e of entries){e.score=0;e.dup=new Set();for(const w of e.valid){if(unique&&cnt.get(w)>1)e.dup.add(w);else e.score+=pts(w.length)}}
+  const multi=entries.length>2;for(const e of entries){e.score=0;e.dup=new Set();e.uniq=new Set();for(const w of e.valid){if(unique&&cnt.get(w)>1)e.dup.add(w);else{e.score+=pts(w.length);if(multi&&cnt.get(w)===1){e.uniq.add(w);e.score+=UB}}}}
   const ranked=entries.slice().sort((a,b)=>b.score-a.score||b.valid.length-a.valid.length);return {ranked,who}}
-function chips(words,cls,dup,who,me){return words.map(w=>{const d=dup&&dup.has(w),others=who?(who.get(w)||[]).filter(n=>n!==me):[];
-  return `<button class="chip ${cls||''}${d?' dup':''}" data-w="${esc(w)}"${others.length?` title="Also found by ${esc(others.join(', '))}"`:''}>${esc(w)}<b>${d?0:pts(w.length)}</b></button>`}).join('')}
+function chips(words,cls,dup,who,me,uq){return words.map(w=>{const d=dup&&dup.has(w),u=uq&&uq.has(w),others=who?(who.get(w)||[]).filter(n=>n!==me):[];
+  return `<button class="chip ${cls||''}${d?' dup':''}${u?' uniq':''}" data-w="${esc(w)}"${others.length?` title="Also found by ${esc(others.join(', '))}"`:u?' title="Only this player found it"':''}>${esc(w)}<b>${d?0:pts(w.length)+(u?'+'+UB:'')}</b></button>`}).join('')}
 const winTitle=r=>r.length>1&&r[0].score===r[1].score?'It’s a tie!':esc(r[0].name)+' wins!';
-function standings(ranked,meKey){return `<ul class="players" style="margin:10px 0 4px">${ranked.map((e,i)=>`<li class="${e.key===meKey?'me':''}">${i+1}. ${esc(e.name)}${e.key===meKey?' (you)':''}<span>${e.waiting?'still playing · ':''}${e.score} pts · ${e.valid.length} words</span></li>`).join('')}</ul>`}
+function standings(ranked,meKey){return `<ul class="players" style="margin:10px 0 4px">${ranked.map((e,i)=>`<li class="${e.key===meKey?'me':''}">${i+1}. ${esc(e.name)}${e.key===meKey?' (you)':''}<span>${e.waiting?'still playing · ':''}${e.score} pts · ${e.valid.length} words${e.uniq&&e.uniq.size?` · ${e.uniq.size} unique`:''}</span></li>`).join('')}</ul>`}
 
 /* side panel */
 function renderPanel(newW){const P_=$('panel');const myWords=sortW([...S.found.keys()]);
@@ -520,9 +523,9 @@ function renderPassResults(){const me=P.res[P.i],last=P.i>=P.names.length-1;
     S.path=[];drawSel();board.innerHTML='';return}
   const entries=P.res.map(r=>({...r,words:r.words.slice()})),{ranked,who}=tally(entries,P.unique);
   const missed=sortW([...S.all.keys()].filter(w=>!who.has(w)));
-  $('panel').innerHTML=`<h2>${winTitle(ranked)}</h2><p class="sub">${P.unique?'Words more than one player found are crossed out and score nothing. ':''}Tap a word to see it on the board.</p>${standings(ranked,null)}
+  $('panel').innerHTML=`<h2>${winTitle(ranked)}</h2><p class="sub">${P.unique?'Words more than one player found are crossed out and score nothing. ':''}${ranked.length>2?'<span class="legend"><i></i>With 3 or more players, words only one player found earn +2.</span> ':''}Tap a word to see it on the board.</p>${standings(ranked,null)}
    <div class="btns" style="margin:8px 0"><button class="btn" data-act="pagain">Play again</button><button class="btn ghost" data-act="menu">Menu</button></div>
-   ${entries.map(e=>`<h3>${esc(e.name)} <span>${e.score} pts</span></h3><div class="list">${e.valid.length?chips(sortW(e.valid),'',e.dup,who,e.name):'<p class="empty">No words.</p>'}</div>`).join('')}
+   ${entries.map(e=>`<h3>${esc(e.name)} <span>${e.score} pts</span></h3><div class="list">${e.valid.length?chips(sortW(e.valid),'',e.dup,who,e.name,e.uniq):'<p class="empty">No words.</p>'}</div>`).join('')}
    <details class="drop"><summary>Nobody found <span>${missed.length} words</span></summary><div class="list">${chips(missed,'miss')}</div></details>`}
 
 /* group play over the live room */
@@ -622,10 +625,10 @@ function renderGroupResults(){const es=groupEntries(),{ranked,who}=tally(es,G.un
   const wait=es.filter(e=>e.waiting).length,host=G.role==='host';const missed=sortW([...S.all.keys()].filter(w=>!S.found.has(w)));
   $('score').textContent=me.score;
   $('panel').innerHTML=`<h2>${wait?`Waiting for ${wait} player${wait>1?'s':''}…`:ranked.length>1?winTitle(ranked):'Round over'}</h2>
-  <p class="sub">${G.unique?'Words more than one player found are crossed out and score nothing. ':''}Tap a word to see it on the board.</p>${standings(ranked,G.me)}${xpBlock()}
+  <p class="sub">${G.unique?'Words more than one player found are crossed out and score nothing. ':''}${ranked.length>2?'<span class="legend"><i></i>With 3 or more players, words only one player found earn +2.</span> ':''}Tap a word to see it on the board.</p>${standings(ranked,G.me)}${xpBlock()}
   <div class="btns" style="margin:8px 0">${host?'<button class="btn" data-act="next">Next round</button><button class="btn ghost" data-act="lobby">Back to lobby</button>':'<p class="note" style="color:var(--muted)">The host starts the next round.</p>'}</div>
-  <h3>Your words <span>${me.score} pts</span></h3><div class="list">${me.valid.length?chips(sortW(me.valid.slice()),'',me.dup,who,me.name):'<p class="empty">No words this time.</p>'}</div>
-  ${es.filter(e=>e.key!==G.me).length?'<h3>Everyone’s words <span>tap a name</span></h3>':''}${ranked.filter(e=>e.key!==G.me).map(e=>`<details class="drop" style="margin-top:8px"><summary>${esc(e.name)}${e.waiting?' (still playing)':''} <span>${e.valid.length} ${e.valid.length===1?'word':'words'} · ${e.score} pts</span></summary><div class="list">${e.valid.length?chips(sortW(e.valid.slice()),'',e.dup,who,e.name):'<p class="empty">No words yet.</p>'}</div></details>`).join('')}
+  <h3>Your words <span>${me.score} pts</span></h3><div class="list">${me.valid.length?chips(sortW(me.valid.slice()),'',me.dup,who,me.name,me.uniq):'<p class="empty">No words this time.</p>'}</div>
+  ${es.filter(e=>e.key!==G.me).length?'<h3>Everyone’s words <span>tap a name</span></h3>':''}${ranked.filter(e=>e.key!==G.me).map(e=>`<details class="drop" style="margin-top:8px"><summary>${esc(e.name)}${e.waiting?' (still playing)':''} <span>${e.valid.length} ${e.valid.length===1?'word':'words'} · ${e.score} pts</span></summary><div class="list">${e.valid.length?chips(sortW(e.valid.slice()),'',e.dup,who,e.name,e.uniq):'<p class="empty">No words yet.</p>'}</div></details>`).join('')}
   <details class="drop"><summary>You missed <span>${missed.length} words</span></summary><div class="list">${chips(missed,'miss',null,who,null)}</div></details>`}
 
 /* start */
