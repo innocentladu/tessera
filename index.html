@@ -116,6 +116,17 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .xp strong{display:block;font-size:18px;margin-bottom:6px}
 .xp .xpline b{color:inherit;font-size:16px}.xp .sub{margin:6px 0 0;font-size:13px}
 .xp.up{animation:pop .5s}
+.tpick{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:15px;color:var(--soft)}
+.card .tpick{color:var(--muted)}
+.tbtn{border:0;min-height:40px;padding:8px 14px;border-radius:10px;font-weight:700;background:var(--bg2);color:var(--ink);box-shadow:inset 0 0 0 2px rgba(255,255,255,.15)}
+.card .tbtn{background:var(--line);color:var(--pink);box-shadow:none}
+.tbtn.on,.card .tbtn.on{background:var(--sun);color:#1c1600}
+.chip.got{background:var(--cob);color:#fff}.chip.got b{color:#cfd8ff}
+.chip.rej{background:transparent;box-shadow:inset 0 0 0 1.5px var(--bad);color:var(--pink);text-decoration:line-through;text-decoration-color:var(--bad)}.chip.rej b{text-transform:none;letter-spacing:0}
+.def{width:100%;max-width:min(580px,72vh);background:var(--panel);color:var(--pink);border-radius:12px;padding:10px 14px;font-size:15px;line-height:1.45;margin-top:-4px}
+.def[hidden]{display:none}.def strong{letter-spacing:.04em;margin-right:6px}
+#clock.warn #time{color:var(--bad);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.45}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 .view[hidden]{display:none!important}
@@ -237,6 +248,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 <div class="big score"><small id="whoLbl">Score</small><span id="score">0</span></div>
 </div>
 <div class="word"><div class="cur" id="cur" aria-live="polite"></div><div class="fb" id="fb" aria-live="polite"></div></div>
+<div class="def" id="def" hidden aria-live="polite"></div>
 <div class="tray" id="tray">
 <div class="board" id="board"></div>
 <svg class="trace" id="trace"></svg>
@@ -247,6 +259,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 <button class="btn ghost" id="rotBtn">Rotate board</button>
 <button class="btn ghost" id="endBtn">End round</button>
 <button class="btn" id="newBtn">New board</button>
+<button class="btn ghost" id="sndBtn" aria-pressed="true">Sound on</button>
 <button class="btn ghost" id="menuBtn">Menu</button>
 </div>
 <div class="code" id="code"></div>
@@ -260,8 +273,8 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 <li>Or tap tiles one by one, then tap the last tile again to play it.</li>
 <li>On a keyboard, just type the word and press Enter.</li>
 <li>Each tile can be used once per word. The mode sets the shortest word allowed.</li>
-<li>Points: 3 letters 1, 4 letters 2, 5 letters 4, 6 letters 6, 7 letters 9, 8 letters 12, plus 3 per extra letter. The Qu tile counts as two letters.</li>
-<li>In group games with crossing out on, a word more than one player found scores nothing. With 3 or more players, a word only one player found earns a +2 bonus.</li>
+<li>Points: 3–4 letters 1, 5 letters 2, 6 letters 3, 7 letters 5, 8 or more letters 11. The Qu tile counts as two letters.</li>
+<li>In group games with crossing out on, a word more than one player found scores nothing. With 3 or more players, a word only one player found earns a +1 bonus.</li>
 </ul>
 </details>
 </aside>
@@ -275,19 +288,24 @@ const $=s=>document.getElementById(s);
 const ART=location.origin+location.pathname;
 let W=[];
 const MODES={
- classic:{k:'C',t:'Classic',d:'4 × 4 tiles, 3 minutes, words of 3+ letters.',size:4,time:180,min:3},
- blitz:{k:'B',t:'Blitz',d:'4 × 4 tiles and just 1 minute. Think fast.',size:4,time:60,min:3},
+ classic:{k:'C',t:'Classic',d:'The original: 4 × 4 tiles, 3 minutes, words of 3+ letters.',size:4,time:180,min:3},
+ daily:{k:'D',t:'Daily challenge',d:'Everyone gets the same Classic board today. One scored try a day.',size:4,time:180,min:3,solo:1},
+ timed:{k:'T',t:'Timed challenge',d:'4 × 4 tiles on a clock you pick: 1, 2 or 5 minutes.',size:4,time:60,min:3,pick:1},
  big:{k:'G',t:'Big board',d:'5 × 5 tiles, 3 minutes, words of 4+ letters.',size:5,time:180,min:4},
  long:{k:'L',t:'Long words',d:'5 × 5 tiles, 4 minutes, only words of 5+ letters count.',size:5,time:240,min:5},
- zen:{k:'Z',t:'Zen',d:'4 × 4 tiles with no clock. Stop when you like.',size:4,time:0,min:3}};
+ zen:{k:'Z',t:'Practice',d:'4 × 4 tiles, no clock, no pressure. Doesn’t touch your best scores.',size:4,time:0,min:3}};
+const TIMES=[60,120,300];
 const store={get(k,d){try{const v=localStorage.getItem('tessera.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('tessera.'+k,JSON.stringify(v))}catch(e){}}};
-const S={mode:MODES[store.get('mode','classic')]?store.get('mode','classic'):'classic',size:4,time:180,min:3,seed:0,board:[],nb:[],all:new Map(),found:new Map(),score:0,state:'idle',left:0,endAt:0,paused:false,path:[],typed:'',drag:false,tap:false,moved:false,lastSec:-1,sel:null,ctx:'solo'};
+const S={tOv:null,rej:new Map(),mode:(m=>m==='blitz'?'timed':MODES[m]?m:'classic')(store.get('mode','classic')),size:4,time:180,min:3,seed:0,board:[],nb:[],all:new Map(),found:new Map(),score:0,state:'idle',left:0,endAt:0,paused:false,path:[],typed:'',drag:false,tap:false,moved:false,lastSec:-1,sel:null,ctx:'solo'};
+if(store.get('scoreVer',1)!==2){for(const k of ['classic','blitz','timed','big','long','zen','daily'])store.set('best-'+k,0);store.set('scoreVer',2)}
 const G={role:null,code:'',R:null,me:null,peers:[],adm:[],round:0,ph:'lobby',unique:true,hadHost:false,late:false,done:0,leaveArm:false};
 const P={names:[],i:0,res:[],unique:true};
-const pts=L=>L<3?0:L===3?1:L===4?2:L===5?4:L===6?6:L===7?9:12+3*(L-8);
+const pts=L=>L<3?0:L<=4?1:L===5?2:L===6?3:L===7?5:11;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const cleanName=s=>String(s||'').replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/g,'').trim().slice(0,16);
-function applyMode(m){if(!MODES[m])m='classic';S.mode=m;const M=MODES[m];S.size=M.size;S.time=M.time;S.min=M.min;S.nb=neighbours(S.size)}
+function applyMode(m,t){if(m==='blitz')m='timed';if(!MODES[m])m='classic';S.mode=m;const M=MODES[m];S.size=M.size;S.time=M.time;S.min=M.min;S.nb=neighbours(S.size);
+  if(m==='timed'){const v=+(t||store.get('timedSec',60));S.time=TIMES.includes(v)?v:60}}
+function dailySeed(d){d=d||new Date();const n=d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();return (Math.imul(n,2654435761)>>>0)%90000+10000}
 
 /* dictionary */
 function lb(p){let lo=0,hi=W.length;while(lo<hi){const m=(lo+hi)>>1;if(W[m]<p)lo=m+1;else hi=m}return lo}
@@ -321,8 +339,11 @@ function makeBoard(n,seed,min){const r=rng(seed),N=n*n,target=min>=5?40:n===5?90
 
 /* views */
 function show(v){for(const id of ['vMenu','vLobby','vHand','vGame'])$(id).hidden=id!==v;S.view=v;if(v==='vGame')requestAnimationFrame(sizeFont);window.scrollTo({top:0})}
-function modeCards(el,onPick){el.innerHTML=Object.entries(MODES).map(([k,M])=>`<button class="mode${k===S.mode?' on':''}" data-m="${k}"><strong>${M.t}</strong><span>${M.d}</span></button>`).join('');
-  el.onclick=e=>{const b=e.target.closest('.mode');if(!b)return;applyMode(b.dataset.m);store.set('mode',S.mode);for(const x of el.children)x.classList.toggle('on',x===b);onPick&&onPick()}}
+function modeCards(el,onPick,group){const list=Object.entries(MODES).filter(([k,M])=>!(group&&M.solo));if(group&&MODES[S.mode].solo)applyMode('classic');
+  const tp=`<div class="tpick"><span>Round length</span>${TIMES.map(t=>`<button class="tbtn${t===S.time?' on':''}" data-t="${t}">${fmt(t*1000)}</button>`).join('')}</div>`;
+  el.innerHTML=list.map(([k,M])=>`<button class="mode${k===S.mode?' on':''}" data-m="${k}"><strong>${M.t}</strong><span>${M.d}</span></button>`+(k===S.mode&&M.pick?tp:'')).join('');
+  el.onclick=e=>{const tb=e.target.closest('[data-t]');if(tb){store.set('timedSec',+tb.dataset.t);applyMode(S.mode);modeCards(el,onPick,group);onPick&&onPick();return}
+    const b=e.target.closest('.mode');if(!b)return;applyMode(b.dataset.m);store.set('mode',S.mode);modeCards(el,onPick,group);onPick&&onPick()}}
 
 /* rendering */
 const board=$('board'),trace=$('trace'),tray=$('tray');
@@ -347,13 +368,16 @@ function beep(f,d,type,vol){if(!snd())return;try{ac=ac||new (window.AudioContext
 
 /* scoring across players */
 function sortW(a){return a.sort((x,y)=>y.length-x.length||(x<y?-1:1))}
-const UB=2;
+const UB=1;
 function tally(entries,unique){const cnt=new Map(),who=new Map();
   for(const e of entries){e.valid=[...new Set(e.words)].filter(w=>S.all.has(w));for(const w of e.valid){cnt.set(w,(cnt.get(w)||0)+1);if(!who.has(w))who.set(w,[]);who.get(w).push(e.name)}}
   const multi=entries.length>2;for(const e of entries){e.score=0;e.dup=new Set();e.uniq=new Set();for(const w of e.valid){if(unique&&cnt.get(w)>1)e.dup.add(w);else{e.score+=pts(w.length);if(multi&&cnt.get(w)===1){e.uniq.add(w);e.score+=UB}}}}
   const ranked=entries.slice().sort((a,b)=>b.score-a.score||b.valid.length-a.valid.length);return {ranked,who}}
 function chips(words,cls,dup,who,me,uq){return words.map(w=>{const d=dup&&dup.has(w),u=uq&&uq.has(w),others=who?(who.get(w)||[]).filter(n=>n!==me):[];
   return `<button class="chip ${cls||''}${d?' dup':''}${u?' uniq':''}" data-w="${esc(w)}"${others.length?` title="Also found by ${esc(others.join(', '))}"`:u?' title="Only this player found it"':''}>${esc(w)}<b>${d?0:pts(w.length)+(u?'+'+UB:'')}</b></button>`}).join('')}
+function bestWords(found){const top=[...S.all.keys()].sort((a,b)=>pts(b.length)-pts(a.length)||b.length-a.length||(a<b?-1:1)).slice(0,6);
+  return top.length?`<h3>Best words on this board <span>${top.filter(w=>found.has(w)).length}/${top.length} found</span></h3><div class="list">${top.map(w=>`<button class="chip ${found.has(w)?'got':'miss'}" data-w="${esc(w)}">${esc(w)}<b>${pts(w.length)}</b></button>`).join('')}</div>`:''}
+function rejBlock(){const r=[...S.rej.entries()];return r.length?`<details class="drop"><summary>Not accepted <span>${r.length} ${r.length===1?'try':'tries'}</span></summary><div class="list">${r.map(([w,why])=>`<span class="chip rej">${esc(w)}<b>${why}</b></span>`).join('')}</div></details>`:''}
 const winTitle=r=>r.length>1&&r[0].score===r[1].score?'It’s a tie!':esc(r[0].name)+' wins!';
 function standings(ranked,meKey){return `<ul class="players" style="margin:10px 0 4px">${ranked.map((e,i)=>`<li class="${e.key===meKey?'me':''}">${i+1}. ${esc(e.name)}${e.key===meKey?' (you)':''}<span>${e.waiting?'still playing · ':''}${e.score} pts · ${e.valid.length} words${e.uniq&&e.uniq.size?` · ${e.uniq.size} unique`:''}</span></li>`).join('')}</ul>`}
 
@@ -366,26 +390,32 @@ function renderPanel(newW){const P_=$('panel');const myWords=sortW([...S.found.k
   if(S.ctx==='group')return renderGroupResults();
   if(S.ctx==='pass')return renderPassResults();
   const m=sortW([...S.all.keys()].filter(w=>!S.found.has(w)));
-  const total=[...S.all.keys()].reduce((a,w)=>a+pts(w.length),0),key='best-'+S.mode,best=store.get(key,0);
-  P_.innerHTML=`<h2>${S.score>best&&S.score>0?'New best score!':'Round over'}</h2><p class="sub">Tap any word to see where it hides on the board.</p>
-  <div class="res"><div><strong>${S.score}</strong><span>points</span></div><div><strong>${myWords.length}/${S.all.size}</strong><span>words</span></div><div><strong>${Math.max(best,S.score)}</strong><span>best in ${MODES[S.mode].t}</span></div></div>
+  const total=[...S.all.keys()].reduce((a,w)=>a+pts(w.length),0),counts=S.mode!=='zen'&&(S.mode!=='daily'||S.dailyJust),key='best-'+S.mode,best=store.get(key,0);const mine=new Set(myWords);const bw=myWords.slice().sort((a,b)=>pts(b.length)-pts(a.length)||b.length-a.length)[0];
+  P_.innerHTML=`<h2>${counts&&S.score>best&&S.score>0?'New best score!':S.mode==='daily'&&S.dailyJust?'Daily challenge done':'Round over'}</h2><p class="sub">Tap any word to see where it hides on the board and what it means.</p>
+  <div class="res"><div><strong>${S.score}</strong><span>points</span></div><div><strong>${myWords.length}/${S.all.size}</strong><span>words</span></div><div><strong>${counts?Math.max(best,S.score):best}</strong><span>best in ${MODES[S.mode].t}</span></div></div>${bw?`<p class="sub">Your best word: <strong>${esc(bw.toUpperCase())}</strong> for ${pts(bw.length)} ${pts(bw.length)===1?'point':'points'}.</p>`:''}
   ${xpBlock()}<p class="sub">Possible on this board: ${total} points. You found ${total?Math.round(S.score/total*100):0}% of them.</p>
   <div class="btns" style="margin:0 0 6px"><button class="btn" data-act="again">Play again</button><button class="btn ghost" data-act="menu">Menu</button></div>
   <h3>You found <span>${myWords.length}</span></h3><div class="list">${myWords.length?chips(myWords):'<p class="empty">No words this time.</p>'}</div>
-  <details class="drop"><summary>You missed <span>${m.length} words</span></summary><div class="list">${chips(m,'miss')}</div></details>`;
-  if(S.score>best)store.set(key,S.score)}
+  ${bestWords(mine)}${rejBlock()}<details class="drop"><summary>You missed <span>${m.length} words</span></summary><div class="list">${chips(m,'miss')}</div></details>`;
+  if(counts&&S.score>best)store.set(key,S.score)}
 $('panel').addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(a)return act(a.dataset.act);
   const c=e.target.closest('.chip');if(!c||S.state==='play')return;const w=c.dataset.w,p=S.all.get(w)||findPath(w);if(!p)return;
   document.querySelectorAll('.chip.on').forEach(x=>x.classList.remove('on'));
-  if(S.sel===w){S.sel=null;S.path=[]}else{S.sel=w;S.path=p.slice();c.classList.add('on')}$('cur').textContent=S.sel||'';$('cur').classList.remove('off');drawSel()});
+  if(S.sel===w){S.sel=null;S.path=[];$('def').hidden=true}else{S.sel=w;S.path=p.slice();c.classList.add('on');define(w)}$('cur').textContent=S.sel||'';$('cur').classList.remove('off');drawSel()});
+const defs=new Map();
+async function define(w){const el=$('def');el.hidden=false;el.textContent=w.toUpperCase()+' · looking up…';let d=defs.get(w);
+  if(d===undefined){try{const r=await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/'+encodeURIComponent(w));const j=r.ok?await r.json():null;const m=j&&j[0]&&j[0].meanings&&j[0].meanings[0];
+      d=m&&m.definitions&&m.definitions[0]?{pos:String(m.partOfSpeech||''),txt:String(m.definitions[0].definition||'')}:null}catch(e){d=false}defs.set(w,d)}
+  if(S.sel!==w)return;el.textContent='';const b=document.createElement('strong');b.textContent=w.toUpperCase();el.append(b);
+  el.append(d?` (${d.pos}) ${d.txt.slice(0,220)}`:d===false?' · couldn’t reach the dictionary right now.':' · no definition found, but it’s in the word list.')}
 function act(a){
-  if(a==='again'){newSolo()}
+  if(a==='again'){S.mode==='daily'?startDaily():newSolo()}
   else if(a==='menu'){toMenu()}
   else if(a==='next'){G.round++;startHostRound()}
   else if(a==='lobby'){G.ph='lobby';pushMe();showLobby()}
   else if(a==='leave'){leaveGroup()}
   else if(a==='pnext'){P.i++;handoff()}
-  else if(a==='pagain'){P.i=0;P.res=[];S.seed=newSeed();handoff()}}
+  else if(a==='pagain'){P.i=0;P.res=[];S.seed=S.mode==='daily'?dailySeed():newSeed();handoff()}}
 
 /* round engine */
 function setButtons(){const st=S.state,ctx=S.ctx,play=st==='play';
@@ -393,17 +423,19 @@ function setButtons(){const st=S.state,ctx=S.ctx,play=st==='play';
   $('rotBtn').disabled=st==='idle';$('endBtn').disabled=!play;$('endBtn').textContent=ctx==='group'?'Finish early':'End round';
   $('newBtn').hidden=ctx!=='solo';$('newBtn').disabled=play;
   $('menuBtn').textContent=ctx==='group'?(G.leaveArm?'Tap again to leave':'Leave game'):'Menu'}
-function updClock(){$('modeLbl').textContent=MODES[S.mode].t;if(!S.time){$('time').textContent=S.state==='over'?'Done':'∞';$('barFill').style.transform='scaleX(1)';$('bar').classList.remove('low');return}
-  $('time').textContent=fmt(S.left);$('barFill').style.transform=`scaleX(${S.left/(S.time*1000)})`;$('bar').classList.toggle('low',S.left<=15000)}
+function updClock(){$('modeLbl').textContent=MODES[S.mode].t+(S.mode==='timed'?' '+fmt(S.time*1000):'');$('clock').classList.remove('warn');if(!S.time){$('time').textContent=S.state==='over'?'Done':'∞';$('barFill').style.transform='scaleX(1)';$('bar').classList.remove('low');return}
+  $('time').textContent=fmt(S.left);$('clock').classList.toggle('warn',S.state==='play'&&S.left<=10000);$('barFill').style.transform=`scaleX(${S.left/(S.time*1000)})`;$('bar').classList.toggle('low',S.left<=15000)}
 const newSeed=()=>Math.floor(Math.random()*90000)+10000;
-function setupRound(seed){applyMode(S.mode);S.seed=seed;const g=makeBoard(S.size,seed,S.min);S.board=g.b;S.all=g.all;
+function setupRound(seed){applyMode(S.mode,S.tOv);S.rej=new Map();$('def').hidden=true;S.seed=seed;const g=makeBoard(S.size,seed,S.min);S.board=g.b;S.all=g.all;
   S.found=new Map();S.score=0;S.path=[];S.typed='';S.sel=null;S.state='ready';S.paused=false;S.left=S.time*1000;S.lastSec=-1;
   $('score').textContent='0';$('cur').textContent='';$('fb').classList.remove('show');show('vGame');drawBoard();updClock();renderPanel();
   $('whoLbl').textContent=S.ctx==='pass'?P.names[P.i]:'Score';
-  $('code').textContent=S.ctx==='solo'?`Board code ${MODES[S.mode].k}${seed} · share it so a friend can play the same tiles`:S.ctx==='group'?`Game ${G.code.toUpperCase()} · round ${G.round}`:`Turn ${P.i+1} of ${P.names.length}`;
+  $('code').textContent=S.ctx==='solo'?S.mode==='daily'?`Daily challenge for ${new Date().toLocaleDateString(undefined,{month:'long',day:'numeric'})}${S.dailyRe?' · replay, not scored':''}`:`Board code ${MODES[S.mode].k}${S.mode==='timed'?S.time/60:''}${S.mode==='timed'?'-':''}${seed} · share it so a friend can play the same tiles`:S.ctx==='group'?`Game ${G.code.toUpperCase()} · round ${G.round}`:`Turn ${P.i+1} of ${P.names.length}`;
   setButtons()}
 function readyCover(msg,btn){$('cover').hidden=false;$('cd').hidden=true;$('coverMsg').textContent=msg;$('startBtn').hidden=!btn;if(btn)$('startBtn').textContent=btn}
-function newSolo(seed){S.ctx='solo';setupRound(seed!=null?seed:newSeed());readyCover(MODES[S.mode].d,'Start round')}
+function newSolo(seed){S.ctx='solo';S.tOv=null;if(S.mode==='daily'&&seed==null)return startDaily();S.dailyRe=S.mode==='daily';setupRound(seed!=null?seed:newSeed());readyCover(MODES[S.mode].d,'Start round')}
+function startDaily(){S.ctx='solo';S.tOv=null;applyMode('daily');const p=prof(),t=dayKey(new Date());S.dailyRe=p.dailyDate===t;setupRound(dailySeed());
+  readyCover(S.dailyRe?`You already played today’s board and scored ${p.dailyScore}. This replay won’t count. A new board arrives at midnight.`:'Today’s board is the same for everyone. Your first try is the one that counts.',S.dailyRe?'Replay for fun':'Start today’s challenge')}
 function countdown(then){$('cover').hidden=false;$('startBtn').hidden=true;$('coverMsg').textContent='Get ready';const cd=$('cd');cd.hidden=false;let n=3;
   const step=()=>{if(S.state!=='ready')return;if(n===0){cd.hidden=true;return then()}cd.textContent=n;beep(440,.08,'sine',.1);n--;setTimeout(step,800)};step()}
 function start(){if(S.state==='ready'){S.state='play';S.left=S.time*1000}S.paused=false;S.endAt=performance.now()+S.left;$('cover').hidden=true;setButtons();renderPanel();beep(660,.15);requestAnimationFrame(tick)}
@@ -412,7 +444,7 @@ function tick(){if(S.state!=='play'||S.paused)return;if(S.time){S.left=Math.max(
 function pause(){if(S.state!=='play'||S.ctx==='group')return;if(S.paused)return start();S.paused=true;S.left=Math.max(0,S.endAt-performance.now());clearSel();readyCover('Paused. The tiles are hidden so no peeking.','Resume');setButtons()}
 function end(){if(S.state!=='play')return;S.state='over';S.paused=false;S.left=0;$('fb').classList.remove('show');clearSel();updClock();$('cover').hidden=true;setButtons();
   beep(392,.25,'triangle',.18);setTimeout(()=>beep(294,.4,'triangle',.18),180);
-  awardRound();S.winGiven=false;
+  awardRound();S.wlGiven=false;
   if(S.ctx==='group'){G.done=1;if(G.role==='host')G.ph='over';pushMe()}
   if(S.ctx==='pass'){P.res[P.i]={key:'p'+P.i,name:P.names[P.i],words:[...S.found.keys()]}}
   renderPanel();if(matchMedia('(max-width:820px)').matches)$('side').scrollIntoView({behavior:'smooth'})}
@@ -420,8 +452,8 @@ function clearSel(){S.path=[];S.typed='';S.tap=false;S.drag=false;S.sel=null;sho
 function submit(w,p){S.tap=false;
   if(w.length<S.min)feedback(S.min>3?`Needs ${S.min}+ letters`:'Too short','no'),beep(160,.15,'sawtooth',.06);
   else if(S.found.has(w))feedback('Already found'),beep(240,.12);
-  else if(!isWord(w)){feedback('Not in the word list','no');beep(160,.18,'sawtooth',.06);board.classList.add('bad');setTimeout(()=>board.classList.remove('bad'),250);setTimeout(clearSel,250);return}
-  else{const n=pts(w.length);S.found.set(w,p);S.score+=n;$('score').textContent=S.score;feedback('+'+n+(n>=6?' brilliant':''),'ok');beep(520+w.length*60,.18);board.classList.add('flash');setTimeout(()=>{board.classList.remove('flash');clearSel()},300);
+  else if(!isWord(w)){S.rej.set(w,'not a word');feedback('Not in the word list','no');beep(160,.18,'sawtooth',.06);board.classList.add('bad');setTimeout(()=>board.classList.remove('bad'),250);setTimeout(clearSel,250);return}
+  else{const n=pts(w.length);S.found.set(w,p);S.score+=n;$('score').textContent=S.score;feedback('+'+n+(n>=5?' brilliant':''),'ok');beep(520+w.length*60,.18);board.classList.add('flash');setTimeout(()=>{board.classList.remove('flash');clearSel()},180);
     if(S.ctx==='group')pushMe();renderPanel(w);return}
   clearSel()}
 function findPath(w){const N=S.board.length,nb=S.nb;const fp=(i,k,path)=>{const t=S.board[i];if(!w.startsWith(t,k)||path.includes(i))return null;path=path.concat(i);const k2=k+t.length;if(k2===w.length)return path;for(const j of nb[i]){const r=fp(j,k2,path);if(r)return r}return null};
@@ -449,7 +481,7 @@ document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea')||e
   if(e.key===' '&&S.state==='ready'&&S.ctx==='solo'){e.preventDefault();return start()}
   if(!active())return;const k=e.key.toLowerCase();
   if(/^[a-z]$/.test(k)){S.typed+=k;S.tap=false}else if(k==='backspace'){S.typed=S.typed.slice(0,-1);e.preventDefault()}
-  else if(k==='enter'){e.preventDefault();if(S.typed){if(!S.path.length||pathWord(S.path)!==S.typed){feedback('Not on the board','no');beep(160,.15,'sawtooth',.06);return clearSel()}submit(S.typed,S.path.slice())}else if(S.path.length)submit(pathWord(S.path),S.path.slice());return}
+  else if(k==='enter'){e.preventDefault();if(S.typed){if(!S.path.length||pathWord(S.path)!==S.typed){if(S.typed.length>=S.min&&!S.found.has(S.typed))S.rej.set(S.typed,'not on board');feedback('Not on the board','no');beep(160,.15,'sawtooth',.06);return clearSel()}submit(S.typed,S.path.slice())}else if(S.path.length)submit(pathWord(S.path),S.path.slice());return}
   else if(k==='escape'){return clearSel()}else return;
   S.path=S.typed?(findPath(S.typed)||(S.typed.endsWith('q')&&findPath(S.typed+'u'))||[]):[];showCur();drawSel()});
 
@@ -469,12 +501,13 @@ const prof=()=>Object.assign({xp:0,rounds:0,words:0,longest:'',wins:0,last:'',st
 const dayKey=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
 function addXP(label,amt,extra){const p=prof(),before=lvl(p.xp).L;p.xp+=amt;if(extra)extra(p);store.set('profile',p);const after=lvl(p.xp).L;
   if(!S.award)S.award={gain:0,parts:[],up:0};S.award.gain+=amt;S.award.parts.push([label,amt]);if(after>before){S.award.up=after;setTimeout(()=>{beep(523,.15);setTimeout(()=>beep(659,.15),130);setTimeout(()=>beep(784,.3),260)},350)}}
-function awardRound(){S.award=null;const words=[...S.found.keys()];if(S.ctx==='pass')return;
+function awardRound(){S.award=null;S.dailyJust=false;const words=[...S.found.keys()];if(S.ctx==='pass')return;
   const p=prof(),t=dayKey(new Date()),y=new Date();y.setDate(y.getDate()-1);let first=null;
   if(p.last!==t){const st=p.last===dayKey(y)?p.streak+1:1;first=[st>1?`First round today, ${st}-day streak`:'First round today',20+Math.min(st-1,6)*5,st]}
-  addXP('Points',S.score,q=>{q.rounds++;q.words+=words.length;for(const w of words)if(w.length>q.longest.length)q.longest=w});
+  addXP('Points ×3',S.score*3,q=>{q.rounds++;q.words+=words.length;for(const w of words)if(w.length>q.longest.length)q.longest=w});
   if(words.length)addXP('Words found',words.length);addXP('Round played',10);
-  if(first)addXP(first[0],first[1],q=>{q.last=t;q.streak=first[2]})}
+  if(first)addXP(first[0],first[1],q=>{q.last=t;q.streak=first[2]});
+  if(S.mode==='daily'&&S.ctx==='solo'&&!S.dailyRe){const yd=dayKey(y);addXP('Daily challenge',30,q=>{q.dStreak=q.dailyDate===yd?(q.dStreak||0)+1:1;q.dailyDate=t;q.dailyScore=S.score;q.dailyBest=Math.max(q.dailyBest||0,S.score)});S.dailyRe=true;S.dailyJust=true}}
 function xpBlock(){const a=S.award;if(!a)return '';const l=lvl(prof().xp);
   return `<div class="xp${a.up?' up':''}">${a.up?`<strong>Level up! You’re now level ${a.up}, ${title(a.up)}.</strong>`:''}<div class="xpline"><b>+${a.gain} XP</b><span>Level ${l.L} · ${l.into}/${l.next} XP</span></div>
   <div class="bar xpbar" style="margin-top:6px"><i style="transform:scaleX(${(l.into/l.next).toFixed(3)})"></i></div><p class="sub">${a.parts.map(x=>esc(x[0])+' +'+x[1]).join(' · ')}</p></div>`}
@@ -488,7 +521,10 @@ function renderProf(){const p=prof(),l=lvl(p.xp),name=store.get('name','');const
   el.innerHTML=`<div class="badge"><div><small>Level</small><b>${l.L}</b></div></div>
   <div class="who">${esc(name)}<span>${title(l.L)}</span></div>
   <div><div class="xpline"><span>${l.into} / ${l.next} XP to level ${l.L+1}</span><span>${p.xp} XP total</span></div><div class="bar xpbar" style="margin-top:6px"><i style="transform:scaleX(${(l.into/l.next).toFixed(3)})"></i></div></div>
-  <div class="stats"><div><b>${p.rounds}</b>${p.rounds===1?'round':'rounds'}</div><div><b>${p.words}</b>${p.words===1?'word':'words'} found</div><div><b>${p.wins}</b>group ${p.wins===1?'win':'wins'}</div><div><b>${p.streak&&p.last===dayKey(new Date())||p.streak&&(()=>{const y=new Date();y.setDate(y.getDate()-1);return p.last===dayKey(y)})()?p.streak:0}</b>day streak</div>${p.longest?`<div><b>${esc(p.longest.toUpperCase())}</b>longest word</div>`:''}
+  <div class="stats">${(()=>{const y=new Date();y.setDate(y.getDate()-1);const live=k=>p[k]===dayKey(new Date())||p[k]===dayKey(y);const st=(b,l)=>`<div><b>${b}</b>${l}</div>`;
+    return st(p.rounds,p.rounds===1?'round':'rounds')+st(p.words,'words found')+st(p.rounds?(p.words/p.rounds).toFixed(1):'0','words per round')+st(store.get('best-classic',0),'best Classic score')+
+    st(`${p.wins}–${p.losses||0}${p.ties?'–'+p.ties:''}`,'group wins–losses'+(p.ties?'–ties':''))+st(live('last')?p.streak:0,'day streak')+st(live('dailyDate')?(p.dStreak||0):0,'daily challenge streak')+
+    (p.dailyDate===dayKey(new Date())?st(p.dailyScore,'today’s daily score'):'')+(p.longest?st(esc(p.longest.toUpperCase()),'longest word'):'')})()}
   <button class="linkbtn" id="profEditBtn">Change name</button><button class="linkbtn" id="profReset">${resetArm?'Tap again to erase your level and stats':'Reset progress'}</button></div>`;
   $('profEditBtn').onclick=()=>{profEdit=true;renderProf()};
   $('profReset').onclick=()=>{if(!resetArm){resetArm=true;renderProf();setTimeout(()=>{resetArm=false;if(S.view==='vMenu')renderProf()},3000);return}resetArm=false;store.set('profile',{});
@@ -507,10 +543,11 @@ $('passNames').addEventListener('input',e=>{const i=+e.target.dataset.i;P.names[
 $('wPass').onclick=()=>{$('cName').hidden=true;$('cPass').hidden=false;if(!P.names.length)P.names=store.get('passNames',['','']);passInputs();$('cPass').scrollIntoView({behavior:'smooth',block:'nearest'})};
 $('passAdd').onclick=()=>{if(P.names.length<8){P.names.push('');passInputs();$('passNames').lastElementChild.focus()}};
 $('passCancel').onclick=()=>{$('cPass').hidden=true};
-$('passGo').onclick=()=>{if(!W.length)return;P.names=P.names.map((n,i)=>cleanName(n)||'Player '+(i+1));store.set('passNames',P.names);P.unique=$('passUnique').checked;P.i=0;P.res=[];S.seed=newSeed();handoff()};
-$('snd').checked=snd();$('snd').onchange=e=>store.set('snd',e.target.checked);
-$('codeBtn').onclick=()=>{const m=$('codeIn').value.trim().match(/^([cbglz])\D*(\d{1,9})$/i);if(!m||!W.length){$('codeIn').value='';$('codeIn').placeholder='Codes look like C52817';return}
-  const mk=Object.keys(MODES).find(k=>MODES[k].k===m[1].toUpperCase());applyMode(mk);$('codeIn').value='';newSolo(+m[2])};
+$('passGo').onclick=()=>{if(!W.length)return;P.names=P.names.map((n,i)=>cleanName(n)||'Player '+(i+1));store.set('passNames',P.names);P.unique=$('passUnique').checked;P.i=0;P.res=[];S.tOv=null;S.seed=S.mode==='daily'?dailySeed():newSeed();handoff()};
+function sndUI(){const on=snd();$('snd').checked=on;$('sndBtn').textContent=on?'Sound on':'Sound off';$('sndBtn').setAttribute('aria-pressed',on)}sndUI();
+$('snd').onchange=e=>{store.set('snd',e.target.checked);sndUI()};$('sndBtn').onclick=()=>{store.set('snd',!snd());sndUI()};
+$('codeBtn').onclick=()=>{const m=$('codeIn').value.trim().match(/^([cbglzt])(?:([125])-)?\D*(\d{1,9})$/i);if(!m||!W.length){$('codeIn').value='';$('codeIn').placeholder='Codes look like C52817';return}
+  const L=m[1].toUpperCase(),mk=L==='B'?'timed':Object.keys(MODES).find(k=>MODES[k].k===L);if(mk==='timed')store.set('timedSec',m[2]?+m[2]*60:60);applyMode(mk);$('codeIn').value='';newSolo(+m[3])};
 $('codeIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('codeBtn').click()});
 
 /* pass and play */
@@ -523,7 +560,7 @@ function renderPassResults(){const me=P.res[P.i],last=P.i>=P.names.length-1;
     S.path=[];drawSel();board.innerHTML='';return}
   const entries=P.res.map(r=>({...r,words:r.words.slice()})),{ranked,who}=tally(entries,P.unique);
   const missed=sortW([...S.all.keys()].filter(w=>!who.has(w)));
-  $('panel').innerHTML=`<h2>${winTitle(ranked)}</h2><p class="sub">${P.unique?'Words more than one player found are crossed out and score nothing. ':''}${ranked.length>2?'<span class="legend"><i></i>With 3 or more players, words only one player found earn +2.</span> ':''}Tap a word to see it on the board.</p>${standings(ranked,null)}
+  $('panel').innerHTML=`<h2>${winTitle(ranked)}</h2><p class="sub">${P.unique?'Words more than one player found are crossed out and score nothing. ':''}${ranked.length>2?'<span class="legend"><i></i>With 3 or more players, words only one player found earn +1.</span> ':''}Tap a word to see it on the board.</p>${standings(ranked,null)}
    <div class="btns" style="margin:8px 0"><button class="btn" data-act="pagain">Play again</button><button class="btn ghost" data-act="menu">Menu</button></div>
    ${entries.map(e=>`<h3>${esc(e.name)} <span>${e.score} pts</span></h3><div class="list">${e.valid.length?chips(sortW(e.valid),'',e.dup,who,e.name,e.uniq):'<p class="empty">No words.</p>'}</div>`).join('')}
    <details class="drop"><summary>Nobody found <span>${missed.length} words</span></summary><div class="list">${chips(missed,'miss')}</div></details>`}
@@ -564,7 +601,7 @@ function groupAvail(){const ok=!!window.mqtt,n=$('groupNote');$('wHost').disable
 const randCode=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789';let s='';for(let i=0;i<5;i++)s+=a[Math.floor(Math.random()*a.length)];return s};
 function pushMe(){if(!G.R)return;let w=[...S.found.keys()].join(',');if(w.length>3000)w=w.slice(0,w.lastIndexOf(',',3000));
   const o={v:1,lv:lvl(prof().xp).L,n:store.get('name','Player'),r:G.round,w:S.ctx==='group'?w:'',sc:S.ctx==='group'?S.score:0,d:G.done};
-  if(G.role==='host'){o.h=1;o.g={r:G.round,m:S.mode,s:S.seed,u:G.unique?1:0,ph:G.ph,adm:G.adm}}
+  if(G.role==='host'){o.h=1;o.g={r:G.round,m:S.mode,t:S.time,s:S.seed,u:G.unique?1:0,ph:G.ph,adm:G.adm}}
   G.R.presence(o).catch(()=>{})}
 const hostPeer=()=>G.role==='host'?G.peers.find(p=>p.sameTab):G.peers.find(p=>p.presence&&p.presence.h===1&&!p.sameTab);
 function members(){const h=hostPeer();if(!h)return [];const adm=G.role==='host'?G.adm:(Array.isArray(h.presence.g&&h.presence.g.adm)?h.presence.g.adm:[]);
@@ -594,9 +631,9 @@ function guestSync(){const h=hostPeer();
   G.hadHost=true;const g=h.presence.g||{};
   if(!Array.isArray(g.adm))return;
   if(!g.adm.includes(G.me)){G.full=true;return}G.full=false;
-  G.unique=!!g.u;if(MODES[g.m]&&S.state!=='play')applyMode(g.m);
+  G.unique=!!g.u;S.tOv=TIMES.includes(+g.t)?+g.t:null;if(MODES[g.m]&&S.state!=='play')applyMode(g.m,S.tOv);
   if(!G.seen){G.seen=true;if(g.ph==='play'||g.ph==='over'){G.round=g.r;G.late=g.ph==='play'}}
-  if(g.ph==='play'&&g.r!==G.round&&Number.isFinite(+g.s)){G.round=g.r;G.late=false;G.done=0;applyMode(g.m);setupRound(+g.s);pushMe();countdown(start);return}
+  if(g.ph==='play'&&g.r!==G.round&&Number.isFinite(+g.s)){G.round=g.r;G.late=false;G.done=0;applyMode(g.m,S.tOv);setupRound(+g.s);pushMe();countdown(start);return}
   if(g.ph!=='play')G.late=false;
   if(g.ph==='lobby'&&S.view==='vGame'&&S.state==='over')showLobby()}
 function refreshGroup(){if(!G.role)return;if(S.view==='vLobby')renderLobby();else if(S.view==='vGame'&&(S.state==='play'||S.state==='over'))renderPanel()}
@@ -616,21 +653,24 @@ function renderLobby(){const host=G.role==='host',ms=members(),url=ART+'#join-'+
       $('lobbyHost').innerHTML=`<h3 style="margin-top:18px">Mode</h3><div class="modes" id="hostModes" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div>
       <label class="toggle"><input type="checkbox" id="uniq" checked>Cross out words that more than one player found</label>
       <div class="btns"><button class="btn huge" id="hostStart">Start round</button></div>`;
-      modeCards($('hostModes'),pushMe);$('uniq').onchange=e=>{G.unique=e.target.checked;pushMe()};$('hostStart').onclick=()=>{G.round++;startHostRound()}}
+      modeCards($('hostModes'),pushMe,true);$('uniq').onchange=e=>{G.unique=e.target.checked;pushMe()};$('hostStart').onclick=()=>{G.round++;startHostRound()}}
     $('uniq').checked=G.unique;lobbyNote(ms.length<2?'Waiting for players. You can also start alone.':'')}
   else{$('lobbyHost').innerHTML='';$('lobbyHost').dataset.on=''}}
-function startHostRound(){G.ph='play';G.done=0;S.ctx='group';setupRound(newSeed());pushMe();countdown(start)}
+function startHostRound(){S.tOv=null;G.ph='play';G.done=0;S.ctx='group';setupRound(newSeed());pushMe();countdown(start)}
 function renderGroupResults(){const es=groupEntries(),{ranked,who}=tally(es,G.unique),me=es.find(e=>e.key===G.me)||{valid:[],dup:new Set(),score:0};
-  if(!S.winGiven&&ranked.length>1&&!es.some(e=>e.waiting)&&ranked[0].key===G.me&&ranked[0].score>ranked[1].score){S.winGiven=true;addXP('Won the round',25,q=>{q.wins++})}
+  if(!S.wlGiven&&ranked.length>1&&!es.some(e=>e.waiting)){S.wlGiven=true;const top=ranked[0].score,meE=ranked.find(e=>e.key===G.me),tied=ranked.filter(e=>e.score===top).length>1;
+    if(meE&&meE.score===top&&!tied)addXP('Won the round',25,q=>{q.wins++});else{const q=prof();if(meE&&meE.score===top)q.ties=(q.ties||0)+1;else q.losses=(q.losses||0)+1;store.set('profile',q)}}
   const wait=es.filter(e=>e.waiting).length,host=G.role==='host';const missed=sortW([...S.all.keys()].filter(w=>!S.found.has(w)));
   $('score').textContent=me.score;
   $('panel').innerHTML=`<h2>${wait?`Waiting for ${wait} player${wait>1?'s':''}…`:ranked.length>1?winTitle(ranked):'Round over'}</h2>
-  <p class="sub">${G.unique?'Words more than one player found are crossed out and score nothing. ':''}${ranked.length>2?'<span class="legend"><i></i>With 3 or more players, words only one player found earn +2.</span> ':''}Tap a word to see it on the board.</p>${standings(ranked,G.me)}${xpBlock()}
+  <p class="sub">${G.unique?'Words more than one player found are crossed out and score nothing. ':''}${ranked.length>2?'<span class="legend"><i></i>With 3 or more players, words only one player found earn +1.</span> ':''}Tap a word to see it on the board.</p>${standings(ranked,G.me)}${xpBlock()}
   <div class="btns" style="margin:8px 0">${host?'<button class="btn" data-act="next">Next round</button><button class="btn ghost" data-act="lobby">Back to lobby</button>':'<p class="note" style="color:var(--muted)">The host starts the next round.</p>'}</div>
   <h3>Your words <span>${me.score} pts</span></h3><div class="list">${me.valid.length?chips(sortW(me.valid.slice()),'',me.dup,who,me.name,me.uniq):'<p class="empty">No words this time.</p>'}</div>
   ${es.filter(e=>e.key!==G.me).length?'<h3>Everyone’s words <span>tap a name</span></h3>':''}${ranked.filter(e=>e.key!==G.me).map(e=>`<details class="drop" style="margin-top:8px"><summary>${esc(e.name)}${e.waiting?' (still playing)':''} <span>${e.valid.length} ${e.valid.length===1?'word':'words'} · ${e.score} pts</span></summary><div class="list">${e.valid.length?chips(sortW(e.valid.slice()),'',e.dup,who,e.name,e.uniq):'<p class="empty">No words yet.</p>'}</div></details>`).join('')}
-  <details class="drop"><summary>You missed <span>${missed.length} words</span></summary><div class="list">${chips(missed,'miss',null,who,null)}</div></details>`}
+  ${bestWords(new Set(who.keys()))}${rejBlock()}<details class="drop"><summary>You missed <span>${missed.length} words</span></summary><div class="list">${chips(missed,'miss',null,who,null)}</div></details>`}
 
+/* self-test hook, only with ?selftest */
+if(location.search.includes('selftest'))window.__t={pts,solve,neighbours,makeBoard,tally,S,findPath,isWord,dailySeed,applyMode,ready:()=>W.length>0};
 /* start */
 renderProf();applyMode(S.mode);modeCards($('menuModes'));show('vMenu');groupAvail();setButtons();
 const hm=location.hash.match(/^#join-([a-z0-9]{4,6})$/i);
