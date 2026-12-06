@@ -127,6 +127,18 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .def[hidden]{display:none}.def strong{letter-spacing:.04em;margin-right:6px}
 #clock.warn #time{color:var(--bad);animation:pulse 1s infinite}
 @keyframes pulse{50%{opacity:.45}}
+.lb{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(16px,3vw,32px);align-items:start}
+@media(max-width:820px){.lb{grid-template-columns:minmax(0,1fr)}}
+.lbhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.tab{border:0;min-height:40px;padding:8px 14px;border-radius:10px;background:var(--line);color:var(--pink);font-weight:600}
+.tab.on{background:var(--cob);color:#fff}
+.rank{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
+.rank li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--line);font-weight:600}
+.rank li .n{color:var(--muted);font-variant-numeric:tabular-nums}.rank li .s{font-variant-numeric:tabular-nums;white-space:nowrap}.rank li .s small{color:var(--muted);font-weight:500}
+.rank li.me{box-shadow:inset 0 0 0 2px var(--cob)}.rank li:nth-child(1) .n{color:#b78600}
+.ranked{border-radius:12px;padding:10px 14px;background:var(--line);margin:0 0 14px;font-size:14px}
+.ranked b{font-size:15px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 .view[hidden]{display:none!important}
@@ -230,6 +242,24 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 <p class="note" id="lobbyNote" style="margin-top:12px"></p>
 <div id="lobbyHost"></div>
 <div class="btns"><button class="btn ghost" id="leaveBtn">Leave game</button></div>
+</div>
+</section>
+
+<section class="view lb" id="vBoard" hidden>
+<div class="card">
+<div class="lbhead"><h2 style="margin:0">Leaderboards</h2><button class="btn ghost" id="lbBack">Back to menu</button></div>
+<div class="tabs" role="tablist"><button class="tab on" data-k="daily" role="tab">Today’s daily challenge</button><button class="tab" data-k="classic" role="tab">Best Classic score</button></div>
+<div class="tabs" role="tablist"><button class="tab on" data-s="global" role="tab">Everyone</button><button class="tab" data-s="friends" role="tab">Friends</button></div>
+<ol class="rank" id="lbList"></ol>
+<p class="note" id="lbNote"></p>
+</div>
+<div class="card">
+<h3>Friends</h3>
+<p class="note">Share your friend code. When someone adds it, you both appear on each other’s friends leaderboard.</p>
+<div class="gcode" id="myCode" style="font-size:34px;margin:12px 0">······</div>
+<div class="row"><input id="friendIn" maxlength="8" placeholder="Friend’s code" autocomplete="off" autocapitalize="characters" aria-label="Friend code"><button class="btn" id="friendAdd">Add friend</button></div>
+<p class="note" id="friendNote" style="margin-top:10px"></p>
+<p class="note" style="margin-top:14px">Scores here are checked by the Tessera server: it rebuilds the board, checks every word and enforces the clock. Classic rounds and your first daily try each day count.</p>
 </div>
 </section>
 
@@ -338,7 +368,7 @@ function makeBoard(n,seed,min){const r=rng(seed),N=n*n,target=min>=5?40:n===5?90
   return {b:best,all:bestAll}}
 
 /* views */
-function show(v){for(const id of ['vMenu','vLobby','vHand','vGame'])$(id).hidden=id!==v;S.view=v;if(v==='vGame')requestAnimationFrame(sizeFont);window.scrollTo({top:0})}
+function show(v){for(const id of ['vMenu','vLobby','vHand','vGame','vBoard'])$(id).hidden=id!==v;S.view=v;if(v==='vGame')requestAnimationFrame(sizeFont);window.scrollTo({top:0})}
 function modeCards(el,onPick,group){const list=Object.entries(MODES).filter(([k,M])=>!(group&&M.solo));if(group&&MODES[S.mode].solo)applyMode('classic');
   const tp=`<div class="tpick"><span>Round length</span>${TIMES.map(t=>`<button class="tbtn${t===S.time?' on':''}" data-t="${t}">${fmt(t*1000)}</button>`).join('')}</div>`;
   el.innerHTML=list.map(([k,M])=>`<button class="mode${k===S.mode?' on':''}" data-m="${k}"><strong>${M.t}</strong><span>${M.d}</span></button>`+(k===S.mode&&M.pick?tp:'')).join('');
@@ -393,7 +423,7 @@ function renderPanel(newW){const P_=$('panel');const myWords=sortW([...S.found.k
   const total=[...S.all.keys()].reduce((a,w)=>a+pts(w.length),0),counts=S.mode!=='zen'&&(S.mode!=='daily'||S.dailyJust),key='best-'+S.mode,best=store.get(key,0);const mine=new Set(myWords);const bw=myWords.slice().sort((a,b)=>pts(b.length)-pts(a.length)||b.length-a.length)[0];
   P_.innerHTML=`<h2>${counts&&S.score>best&&S.score>0?'New best score!':S.mode==='daily'&&S.dailyJust?'Daily challenge done':'Round over'}</h2><p class="sub">Tap any word to see where it hides on the board and what it means.</p>
   <div class="res"><div><strong>${S.score}</strong><span>points</span></div><div><strong>${myWords.length}/${S.all.size}</strong><span>words</span></div><div><strong>${counts?Math.max(best,S.score):best}</strong><span>best in ${MODES[S.mode].t}</span></div></div>${bw?`<p class="sub">Your best word: <strong>${esc(bw.toUpperCase())}</strong> for ${pts(bw.length)} ${pts(bw.length)===1?'point':'points'}.</p>`:''}
-  ${xpBlock()}<p class="sub">Possible on this board: ${total} points. You found ${total?Math.round(S.score/total*100):0}% of them.</p>
+  ${rankedBlock()}${xpBlock()}<p class="sub">Possible on this board: ${total} points. You found ${total?Math.round(S.score/total*100):0}% of them.</p>
   <div class="btns" style="margin:0 0 6px"><button class="btn" data-act="again">Play again</button><button class="btn ghost" data-act="menu">Menu</button></div>
   <h3>You found <span>${myWords.length}</span></h3><div class="list">${myWords.length?chips(myWords):'<p class="empty">No words this time.</p>'}</div>
   ${bestWords(mine)}${rejBlock()}<details class="drop"><summary>You missed <span>${m.length} words</span></summary><div class="list">${chips(m,'miss')}</div></details>`;
@@ -411,6 +441,7 @@ async function define(w){const el=$('def');el.hidden=false;el.textContent=w.toUp
 function act(a){
   if(a==='again'){S.mode==='daily'?startDaily():newSolo()}
   else if(a==='menu'){toMenu()}
+  else if(a==='board'){LB.k=S.mode==='daily'?'daily':'classic';openBoard()}
   else if(a==='next'){G.round++;startHostRound()}
   else if(a==='lobby'){G.ph='lobby';pushMe();showLobby()}
   else if(a==='leave'){leaveGroup()}
@@ -438,13 +469,13 @@ function startDaily(){S.ctx='solo';S.tOv=null;applyMode('daily');const p=prof(),
   readyCover(S.dailyRe?`You already played today’s board and scored ${p.dailyScore}. This replay won’t count. A new board arrives at midnight.`:'Today’s board is the same for everyone. Your first try is the one that counts.',S.dailyRe?'Replay for fun':'Start today’s challenge')}
 function countdown(then){$('cover').hidden=false;$('startBtn').hidden=true;$('coverMsg').textContent='Get ready';const cd=$('cd');cd.hidden=false;let n=3;
   const step=()=>{if(S.state!=='ready')return;if(n===0){cd.hidden=true;return then()}cd.textContent=n;beep(440,.08,'sine',.1);n--;setTimeout(step,800)};step()}
-function start(){if(S.state==='ready'){S.state='play';S.left=S.time*1000}S.paused=false;S.endAt=performance.now()+S.left;$('cover').hidden=true;setButtons();renderPanel();beep(660,.15);requestAnimationFrame(tick)}
+function start(){if(S.state==='ready'){S.state='play';S.left=S.time*1000;rankedStart()}S.paused=false;S.endAt=performance.now()+S.left;$('cover').hidden=true;setButtons();renderPanel();beep(660,.15);requestAnimationFrame(tick)}
 function tick(){if(S.state!=='play'||S.paused)return;if(S.time){S.left=Math.max(0,S.endAt-performance.now());const sec=Math.ceil(S.left/1000);
   if(sec!==S.lastSec){S.lastSec=sec;if(sec<=10&&sec>0)beep(sec<=3?880:520,.06,'square',.05)}updClock();if(S.left<=0)return end()}requestAnimationFrame(tick)}
 function pause(){if(S.state!=='play'||S.ctx==='group')return;if(S.paused)return start();S.paused=true;S.left=Math.max(0,S.endAt-performance.now());clearSel();readyCover('Paused. The tiles are hidden so no peeking.','Resume');setButtons()}
 function end(){if(S.state!=='play')return;S.state='over';S.paused=false;S.left=0;$('fb').classList.remove('show');clearSel();updClock();$('cover').hidden=true;setButtons();
   beep(392,.25,'triangle',.18);setTimeout(()=>beep(294,.4,'triangle',.18),180);
-  awardRound();S.wlGiven=false;
+  const wasRanked=rankedMode();awardRound();S.wlGiven=false;if(wasRanked||S.roundP)rankedSubmit();
   if(S.ctx==='group'){G.done=1;if(G.role==='host')G.ph='over';pushMe()}
   if(S.ctx==='pass'){P.res[P.i]={key:'p'+P.i,name:P.names[P.i],words:[...S.found.keys()]}}
   renderPanel();if(matchMedia('(max-width:820px)').matches)$('side').scrollIntoView({behavior:'smooth'})}
@@ -516,7 +547,7 @@ function renderProf(){const p=prof(),l=lvl(p.xp),name=store.get('name','');const
   if(profEdit||!name){el.innerHTML=`<div class="badge"><div><small>Level</small><b>${l.L}</b></div></div><div class="who">${name?'Change your name':'Pick a player name'}</div>
     <div class="row"><input id="profName" maxlength="16" value="${esc(name)}" placeholder="e.g. Sam" aria-label="Player name" autocomplete="nickname"><button class="btn" id="profSave">Save</button></div>
     <p class="note" style="color:var(--muted);font-size:14px">Your level and stats are saved on this device.</p>`;
-    $('profSave').onclick=()=>{const n=cleanName($('profName').value);if(!n)return $('profName').focus();store.set('name',n);profEdit=false;renderProf()};
+    $('profSave').onclick=()=>{const n=cleanName($('profName').value);if(!n)return $('profName').focus();store.set('name',n);profEdit=false;renderProf();syncAcct(true)};
     $('profName').addEventListener('keydown',e=>{if(e.key==='Enter')$('profSave').click()});return}
   el.innerHTML=`<div class="badge"><div><small>Level</small><b>${l.L}</b></div></div>
   <div class="who">${esc(name)}<span>${title(l.L)}</span></div>
@@ -525,8 +556,8 @@ function renderProf(){const p=prof(),l=lvl(p.xp),name=store.get('name','');const
     return st(p.rounds,p.rounds===1?'round':'rounds')+st(p.words,'words found')+st(p.rounds?(p.words/p.rounds).toFixed(1):'0','words per round')+st(store.get('best-classic',0),'best Classic score')+
     st(`${p.wins}–${p.losses||0}${p.ties?'–'+p.ties:''}`,'group wins–losses'+(p.ties?'–ties':''))+st(live('last')?p.streak:0,'day streak')+st(live('dailyDate')?(p.dStreak||0):0,'daily challenge streak')+
     (p.dailyDate===dayKey(new Date())?st(p.dailyScore,'today’s daily score'):'')+(p.longest?st(esc(p.longest.toUpperCase()),'longest word'):'')})()}
-  <button class="linkbtn" id="profEditBtn">Change name</button><button class="linkbtn" id="profReset">${resetArm?'Tap again to erase your level and stats':'Reset progress'}</button></div>`;
-  $('profEditBtn').onclick=()=>{profEdit=true;renderProf()};
+  <button class="linkbtn" id="profLb">Leaderboards and friends</button><button class="linkbtn" id="profEditBtn">Change name</button><button class="linkbtn" id="profReset">${resetArm?'Tap again to erase your level and stats':'Reset progress'}</button></div>`;
+  $('profEditBtn').onclick=()=>{profEdit=true;renderProf()};$('profLb').onclick=openBoard;
   $('profReset').onclick=()=>{if(!resetArm){resetArm=true;renderProf();setTimeout(()=>{resetArm=false;if(S.view==='vMenu')renderProf()},3000);return}resetArm=false;store.set('profile',{});
     for(const k of Object.keys(MODES))store.set('best-'+k,0);renderProf()}}
 function toMenu(){renderProf();S.state='idle';S.ctx='solo';modeCards($('menuModes'));$('cName').hidden=true;$('cPass').hidden=true;show('vMenu')}
@@ -669,10 +700,48 @@ function renderGroupResults(){const es=groupEntries(),{ranked,who}=tally(es,G.un
   ${es.filter(e=>e.key!==G.me).length?'<h3>Everyone’s words <span>tap a name</span></h3>':''}${ranked.filter(e=>e.key!==G.me).map(e=>`<details class="drop" style="margin-top:8px"><summary>${esc(e.name)}${e.waiting?' (still playing)':''} <span>${e.valid.length} ${e.valid.length===1?'word':'words'} · ${e.score} pts</span></summary><div class="list">${e.valid.length?chips(sortW(e.valid.slice()),'',e.dup,who,e.name,e.uniq):'<p class="empty">No words yet.</p>'}</div></details>`).join('')}
   ${bestWords(new Set(who.keys()))}${rejBlock()}<details class="drop"><summary>You missed <span>${missed.length} words</span></summary><div class="list">${chips(missed,'miss',null,who,null)}</div></details>`}
 
+/* online leaderboards: Supabase edge function checks every ranked round */
+const API='https://uvyxuyihiozsqjikxozm.supabase.co/functions/v1/tessera';
+async function api(action,body){const a=store.get('acct',null);const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(a?{pid:a.pid,secret:a.secret}:{}),...body})});
+  let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw Object.assign(new Error(j.error||('HTTP '+r.status)),{status:r.status});return j}
+let acctP=null;
+function syncAcct(renamed){const name=store.get('name','');if(!name)return Promise.resolve(null);const a=store.get('acct',null);
+  if(a){if(renamed)api('rename',{name}).catch(()=>{});return Promise.resolve(a)}
+  if(!acctP)acctP=api('register',{name}).then(j=>{const v={pid:j.pid,secret:j.secret,friendCode:j.friendCode};store.set('acct',v);return v}).catch(()=>{acctP=null;return null});
+  return acctP}
+const rankedMode=()=>S.ctx==='solo'&&(S.mode==='classic'||(S.mode==='daily'&&!S.dailyRe));
+function rankedStart(){S.ranked=null;S.roundP=null;if(!rankedMode())return;const mode=S.mode,seed=S.seed,day=dayKey(new Date());
+  S.ranked={state:'starting'};S.roundP=syncAcct().then(a=>{if(!a)throw new Error('offline');return api('start',{mode,seed,day})}).then(j=>j.roundId).catch(e=>{S.ranked={state:'off',why:e.status===409?'You already played today’s challenge on another device, so this try isn’t ranked.':'Couldn’t reach the leaderboard, so this round isn’t ranked.'};return null})}
+async function rankedSubmit(){if(!S.roundP)return;const id=await S.roundP;S.roundP=null;if(!id){if(S.state==='over'&&S.ctx==='solo')renderPanel();return}
+  S.ranked={state:'sending'};if(S.state==='over')renderPanel();
+  try{const j=await api('submit',{roundId:id,words:[...S.found.keys()]});const kind=S.mode==='daily'?'daily':'classic';
+    let pos=null;try{const b=await api('board',{kind,scope:'global',day:dayKey(new Date())});const i=b.rows.findIndex(x=>x.me);pos=i>=0?i+1:null}catch(e){}
+    S.ranked={state:'ok',score:j.score,words:j.words,pos,kind}}
+  catch(e){S.ranked={state:'off',why:e.status===409?'This round arrived after the time limit, so it isn’t ranked.':'Couldn’t reach the leaderboard, so this round isn’t ranked.'}}
+  if(S.state==='over'&&S.ctx==='solo')renderPanel()}
+function rankedBlock(){const r=S.ranked;if(!r)return '';
+  if(r.state==='starting'||r.state==='sending')return '<div class="ranked">Checking your round with the leaderboard…</div>';
+  if(r.state==='off')return `<div class="ranked">${esc(r.why)}</div>`;
+  return `<div class="ranked"><b>Server-checked: ${r.score} ${r.score===1?'point':'points'}, ${r.words} ${r.words===1?'word':'words'}.</b>${r.pos?` You’re <b>#${r.pos}</b> ${r.kind==='daily'?'on today’s daily leaderboard':'on the all-time Classic leaderboard'}.`:''} <button class="linkbtn" data-act="board">See leaderboard</button></div>`}
+const LB={k:'daily',s:'global'};
+function openBoard(){show('vBoard');renderBoard()}
+async function renderBoard(){const L=$('lbList'),N=$('lbNote');document.querySelectorAll('#vBoard [data-k]').forEach(b=>b.classList.toggle('on',b.dataset.k===LB.k));document.querySelectorAll('#vBoard [data-s]').forEach(b=>b.classList.toggle('on',b.dataset.s===LB.s));
+  L.innerHTML='';N.textContent='Loading…';const a=await syncAcct();if(!a){N.textContent=store.get('name','')?'Couldn’t reach the leaderboard. Check your connection and try again.':'Pick a player name on the menu first.';return}
+  $('myCode').textContent=a.friendCode||'';
+  try{const j=await api('board',{kind:LB.k,scope:LB.s,day:dayKey(new Date())});if(j.friendCode&&j.friendCode!==a.friendCode){a.friendCode=j.friendCode;store.set('acct',a);$('myCode').textContent=j.friendCode}
+    L.innerHTML=j.rows.map((x,i)=>`<li class="${x.me?'me':''}"><span class="n">${i+1}</span><span>${esc(cleanName(x.name)||'Player')}${x.me?' (you)':''}</span><span class="s">${x.score|0} pts <small>· ${x.words|0} words</small></span></li>`).join('');
+    N.textContent=j.rows.length?(LB.s==='friends'&&!j.friends?'Add a friend’s code to fill this board.':''):(LB.k==='daily'?'No scores yet today. Play the Daily challenge to be first.':'No Classic scores yet. Play a Classic round to get on the board.')}
+  catch(e){N.textContent='Couldn’t reach the leaderboard. Check your connection and try again.'}}
+document.querySelectorAll('#vBoard [data-k]').forEach(b=>b.onclick=()=>{LB.k=b.dataset.k;renderBoard()});
+document.querySelectorAll('#vBoard [data-s]').forEach(b=>b.onclick=()=>{LB.s=b.dataset.s;renderBoard()});
+$('lbBack').onclick=()=>toMenu();
+$('friendAdd').onclick=async()=>{const c=$('friendIn').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');const N=$('friendNote');if(c.length<4){N.textContent='Type the code your friend sees on their Leaderboards page.';return}
+  N.textContent='Adding…';try{const j=await api('addFriend',{code:c});N.textContent=`Added ${cleanName(j.name)||'your friend'}.`;$('friendIn').value='';LB.s='friends';renderBoard()}catch(e){N.textContent=e.status===404?'No player has that code.':e.status===400?'That’s your own code.':'Couldn’t reach the server. Try again.'}};
+$('friendIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('friendAdd').click()});
 /* self-test hook, only with ?selftest */
 if(location.search.includes('selftest'))window.__t={pts,solve,neighbours,makeBoard,tally,S,findPath,isWord,dailySeed,applyMode,ready:()=>W.length>0};
 /* start */
-renderProf();applyMode(S.mode);modeCards($('menuModes'));show('vMenu');groupAvail();setButtons();
+renderProf();syncAcct();applyMode(S.mode);modeCards($('menuModes'));show('vMenu');groupAvail();setButtons();
 const hm=location.hash.match(/^#join-([a-z0-9]{4,6})$/i);
 dictReady=loadDict().then(()=>{if(hm){openName('join');$('joinCode').value=hm[1].toUpperCase()}}).catch(()=>{$('groupNote').hidden=false;$('groupNote').textContent='The word list could not load. Reload the page to try again.'});
 }
